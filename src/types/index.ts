@@ -1,7 +1,7 @@
 export interface KPIData {
   mese: string;
   indice: number; // 1-12
-  occupazione: number; // valore grezzo dal foglio (dividi per 10 per %)
+  occupazione: number; // percentuale, es. 60.2 per 60,2%
   tariffaAvg: number;
   utileNetto: number;
   spese: number;

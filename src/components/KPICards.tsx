@@ -1,5 +1,5 @@
 import { KPIData } from '../types';
-import { euro, labelPeriodo, AnnoMode } from '../utils/formatters';
+import { euro, percent, labelPeriodo, AnnoMode } from '../utils/formatters';
 
 interface Props {
   kpi: KPIData[];
@@ -42,8 +42,15 @@ export default function KPICards({ kpi, cutoff, mode }: Props) {
     return valid.length ? valid.reduce((s, k) => s + k.tariffaAvg, 0) / valid.length : 0;
   })();
 
+  // Media dei soli mesi che hanno avuto camere occupate: includere i mesi
+  // ancora vuoti la trascinerebbe verso lo zero e non direbbe niente.
+  const occupazioneYTD = (() => {
+    const valid = actual.filter(k => k.occupazione > 0);
+    return valid.length ? valid.reduce((s, k) => s + k.occupazione, 0) / valid.length : 0;
+  })();
+
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
       <Card
         label={`Ricavo ${per}`}
         value={euro(ricavoYTD)}
@@ -67,6 +74,12 @@ export default function KPICards({ kpi, cutoff, mode }: Props) {
         value={`€ ${tariffaAvgYTD.toFixed(2)}`}
         sub="a notte"
         color="text-amber-400"
+      />
+      <Card
+        label="Occupazione"
+        value={occupazioneYTD > 0 ? percent(occupazioneYTD) : '—'}
+        sub="camere occupate"
+        color="text-cyan-400"
       />
     </div>
   );
