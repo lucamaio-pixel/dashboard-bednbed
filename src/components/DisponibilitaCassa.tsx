@@ -4,6 +4,7 @@ import {
 } from 'recharts';
 import { Struttura } from '../types';
 import { euro, MONTHS_SHORT, ultimoMeseVisibile, labelPeriodo, AnnoMode } from '../utils/formatters';
+import { isMovimentoInterno, contributoContanti } from '../utils/transazioni';
 
 interface Props {
   strutture: Struttura[];
@@ -59,13 +60,12 @@ export default function DisponibilitaCassa({ strutture, selected, cutoff, mode }
   const totalPostepay   = activeStrutture.reduce((s, st) => s + st.saldo.postepay, 0);
   const totale = totalBanca + totalCash + totalCassaforte + totalPostepay;
 
-  // Calcola delta mensile e cumulativo dalle transazioni.
-  // Esclude i trasferimenti interni (tra strutture o verso la cassaforte):
-  // non sono vere entrate/uscite, solo spostamenti di denaro.
-  const isTrasferimento = (desc: string) => desc.toLowerCase().includes('trasferiment');
+  // Calcola delta mensile e cumulativo dalle transazioni, esclusi i movimenti
+  // interni: vedi isMovimentoInterno, che riconosce entrambi i lati di un
+  // giroconto e non solo quello scritto con la parola "trasferimento".
   const deltaPerMese: Record<number, number> = {};
   activeStrutture.flatMap(s => s.transazioni)
-    .filter(t => !isTrasferimento(t.descrizione))
+    .filter(t => !isMovimentoInterno(t))
     .forEach(t => {
       deltaPerMese[t.indice] = (deltaPerMese[t.indice] || 0) + t.entrata - t.uscita;
     });
@@ -76,6 +76,14 @@ export default function DisponibilitaCassa({ strutture, selected, cutoff, mode }
     cutoff,
     Object.keys(deltaPerMese).filter(k => deltaPerMese[Number(k)] !== 0).map(Number),
   );
+
+  // Quanto ogni struttura immette nella cassa contanti comune: incassi meno
+  // spese in contanti, al netto dei giroconti. Serve a rispondere a "quanto ci
+  // mette ciascuno" senza che i trasferimenti falsino il conto.
+  const contributi = strutture
+    .map(s => ({ id: s.id, nome: s.nome, valore: contributoContanti(s.transazioni) }))
+    .filter(c => c.valore !== 0);
+  const contributoMax = Math.max(...contributi.map(c => Math.abs(c.valore)), 1);
 
   let cumulativo = 0;
   const cumulativoData = MONTHS_SHORT
@@ -167,6 +175,37 @@ export default function DisponibilitaCassa({ strutture, selected, cutoff, mode }
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Cassa contanti comune: chi ci mette cosa */}
+      {selected === 'tutti' && contributi.length > 1 && (
+        <div className="bg-slate-700/30 rounded-lg p-3 border border-slate-600 mb-5">
+          <div className="flex justify-between items-baseline mb-1">
+            <p className="text-xs text-slate-400 font-semibold">Cassa contanti comune</p>
+            <p className="text-sm font-bold text-amber-400">{euro(totalCash)}</p>
+          </div>
+          <p className="text-[11px] text-slate-500 mb-3">
+            Contributo di ogni struttura: incassi meno spese in contanti, esclusi i giroconti
+          </p>
+          <div className="space-y-2">
+            {contributi.map(c => (
+              <div key={c.id}>
+                <div className="flex justify-between text-xs mb-1">
+                  <span className="text-slate-300">{c.nome}</span>
+                  <span className={c.valore >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+                    {c.valore >= 0 ? '+' : ''}{euro(c.valore)}
+                  </span>
+                </div>
+                <div className="h-1.5 bg-slate-800 rounded overflow-hidden">
+                  <div
+                    className={`h-full rounded ${c.valore >= 0 ? 'bg-emerald-500' : 'bg-red-500'}`}
+                    style={{ width: `${(Math.abs(c.valore) / contributoMax) * 100}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
